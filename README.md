@@ -37,37 +37,16 @@ For a full workflow that listens to every supported event, see this repository's
 | --- | --- | --- | --- |
 | `webhook` | yes | | Feishu group bot webhook URL |
 | `secret` | no | | Feishu group bot signature secret |
-| `template` | no | `default` | Message template name |
-| `template-options` | no | `{}` | JSON options deep-merged into the selected template defaults |
 | `show-repository` | no | `true` | Prefix the card title with the repository name |
 | `show-repository-owner` | no | `false` | Use `owner/repo` instead of just `repo` when `show-repository` is enabled |
 
-## Template Options
+## Card Format
 
-The built-in `default` template renders a compact Feishu `interactive` card. It keeps detail in the GitHub link instead of repeating context in the body: titles carry the key event signal, comment and review bodies keep Markdown formatting, GitHub usernames link to profiles, and every card uses a single `View Detail` button.
+The Action uses one compact Feishu card format. The title describes the event, comment and review summaries keep Markdown formatting, and the `View Detail` button links to GitHub when a URL is available.
 
-Titles include the repository name in brackets by default, as in `[hello-world] Push to main: 2 commits`. Set `show-repository: "false"` to hide it, or enable `show-repository-owner` to show `[octocat/hello-world]` instead. Use `template-options` to tweak title prefix, header colors, visible fields, and button text.
+Titles include the repository name in brackets by default, as in `[hello-world] Push to main: 2 commits`. Set `show-repository: "false"` to hide it, or enable `show-repository-owner` to show `[octocat/hello-world]` instead.
 
-```yaml
-- uses: owner/feishu-github-events@v1
-  with:
-    webhook: ${{ secrets.FEISHU_WEBHOOK }}
-    secret: ${{ secrets.FEISHU_SECRET }}
-    template-options: |
-      {
-        "titlePrefix": "",
-        "eventHeaderTemplates": {
-          "pull_request": "purple",
-          "issues": "orange"
-        },
-        "show": {
-          "sha": false
-        },
-        "buttonText": "View Detail"
-      }
-```
-
-Future templates can be added by registering another template implementation and passing its name through the `template` input.
+When upgrading from a version with template customization, remove `template` and `template-options` from the workflow's `with` block.
 
 ## Local Mock
 
@@ -93,8 +72,6 @@ Optional environment variables:
 | env | default | description |
 | --- | --- | --- |
 | `FEISHU_SECRET` | | Feishu bot signature secret |
-| `TEMPLATE` | `default` | Template used by local mock sends |
-| `TEMPLATE_OPTIONS` | `{}` | Template JSON options used by local mock sends |
 | `SHOW_REPOSITORY` | `true` | Set to `false` to hide the repository name in local mock card titles |
 | `SHOW_REPOSITORY_OWNER` | | Set to `true` to include the owner when `SHOW_REPOSITORY` is enabled |
 | `MOCK_DELAY_MS` | `300` | Delay between mock messages |

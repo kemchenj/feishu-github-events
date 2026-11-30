@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { getActionInputs } from "./config.ts";
 import { sendFeishuWebhook } from "./feishu.ts";
 import { buildGitHubEventMessage } from "./github-event.ts";
-import { renderTemplate } from "./templates/index.ts";
+import { renderTemplate } from "./templates/default.ts";
 import { addMask, setFailed } from "./workflow-command.ts";
 
 export async function main({
@@ -21,7 +21,7 @@ export async function main({
   const eventPath = requireEnv(env, "GITHUB_EVENT_PATH");
   const payload = JSON.parse(await readFile(eventPath, "utf8"));
   const event = buildGitHubEventMessage(eventName, payload, env);
-  const message = renderTemplate(inputs.template, event, inputs.templateOptions);
+  const message = renderTemplate(event, inputs.repositoryDisplay);
 
   await sendFeishuWebhook(inputs.webhook, message, {
     secret: inputs.secret,

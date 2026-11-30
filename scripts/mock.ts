@@ -1,7 +1,7 @@
 import { getActionInputs } from "../src/config.ts";
 import { sendFeishuWebhook } from "../src/feishu.ts";
 import { buildGitHubEventMessage } from "../src/github-event.ts";
-import { renderTemplate } from "../src/templates/index.ts";
+import { renderTemplate } from "../src/templates/default.ts";
 import { createMockPayloads } from "./mock-payloads.ts";
 
 interface MockArgs {
@@ -25,7 +25,7 @@ async function main(): Promise<void> {
       GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567",
       GITHUB_WORKFLOW: "Mock GitHub Events"
     });
-    const message = renderTemplate(inputs.template, event, inputs.templateOptions);
+    const message = renderTemplate(event, inputs.repositoryDisplay);
 
     await sendFeishuWebhook(inputs.webhook, message, {
       secret: inputs.secret
@@ -67,8 +67,6 @@ function getMockInputs(env: NodeJS.ProcessEnv) {
   const inputs = getActionInputs({
     "INPUT_WEBHOOK": env.FEISHU_WEBHOOK,
     "INPUT_SECRET": env.FEISHU_SECRET || "",
-    "INPUT_TEMPLATE": env.TEMPLATE || "default",
-    "INPUT_TEMPLATE-OPTIONS": env.TEMPLATE_OPTIONS || "{}",
     "INPUT_SHOW-REPOSITORY": env.SHOW_REPOSITORY || "",
     "INPUT_SHOW-REPOSITORY-OWNER": env.SHOW_REPOSITORY_OWNER || ""
   });

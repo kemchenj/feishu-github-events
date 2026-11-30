@@ -10,14 +10,6 @@ inputs:
   secret:
     description: Optional Feishu group bot signature secret.
     required: false
-  template:
-    description: Message template name.
-    required: false
-    default: default
-  template-options:
-    description: JSON options merged into the selected template defaults.
-    required: false
-    default: "{}"
   show-repository:
     description: Prefix the card title with the repository name (on by default).
     required: false

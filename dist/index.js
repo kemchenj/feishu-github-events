@@ -1,52 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createHmac } from "node:crypto";
-// src/template-options.ts
-function isPlainObject(value) {
-	return Object.prototype.toString.call(value) === "[object Object]";
-}
-function deepMerge(base, override) {
-	if (!isPlainObject(base)) return clone(override);
-	const result = clone(base);
-	if (!isPlainObject(override)) return result;
-	for (const [key, value] of Object.entries(override)) if (isPlainObject(value) && isPlainObject(result[key])) result[key] = deepMerge(result[key], value);
-	else result[key] = clone(value);
-	return result;
-}
-function parseJsonObject(value, label = "JSON") {
-	if (value == null || String(value).trim() === "") return {};
-	let parsed;
-	try {
-		parsed = JSON.parse(String(value));
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		throw new Error(`${label} must be valid JSON: ${message}`);
-	}
-	if (!isPlainObject(parsed)) throw new Error(`${label} must be a JSON object`);
-	return parsed;
-}
-function clone(value) {
-	if (Array.isArray(value)) return value.map((item) => clone(item));
-	if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
-	return value;
-}
 // src/config.ts
 function getActionInputs(env = process.env) {
-	const webhook = getInput(env, "webhook", { required: true });
-	const secret = getInput(env, "secret");
-	const template = getInput(env, "template") || "default";
-	let templateOptions = parseJsonObject(getInput(env, "template-options") || "{}", "template-options");
-	const showRepository = getOptionalBooleanInput(env, "show-repository");
-	const showRepositoryOwner = getOptionalBooleanInput(env, "show-repository-owner");
-	if (showRepository != null || showRepositoryOwner != null) templateOptions = deepMerge(templateOptions, { show: {
-		...showRepository != null && { repository: showRepository },
-		...showRepositoryOwner != null && { repositoryOwner: showRepositoryOwner }
-	} });
 	return {
-		webhook,
-		secret,
-		template,
-		templateOptions
+		webhook: getInput(env, "webhook", { required: true }),
+		secret: getInput(env, "secret"),
+		repositoryDisplay: {
+			showRepository: getOptionalBooleanInput(env, "show-repository"),
+			showRepositoryOwner: getOptionalBooleanInput(env, "show-repository-owner")
+		}
 	};
 }
 function getInput(env, name, { required = false } = {}) {
@@ -369,7 +332,7 @@ function buildGollumEvent(payload) {
 	return { title: `Wiki updated: ${(payload.pages || []).map((page) => page.page_name).filter(Boolean).join(", ")}` };
 }
 function buildImageVersionEvent(payload) {
-	return { title: `Image version ${payload.action || ""}: ${compact$1([payload.image_version?.name, payload.image_version?.version]).join(" ")}`.trim() };
+	return { title: `Image version ${payload.action || ""}: ${compact([payload.image_version?.name, payload.image_version?.version]).join(" ")}`.trim() };
 }
 function buildLabelEvent(payload) {
 	return { title: `Label ${payload.action || ""}: ${payload.label?.name || ""}`.trim() };
@@ -402,7 +365,7 @@ function buildRepositoryDispatchEvent(payload) {
 function buildStatusEvent(payload) {
 	const failed = isFailure(payload.state);
 	return {
-		title: titleWithDetails(titleWithRef(`Status ${statusState(payload.state)}`, payload.branches?.[0]?.name), compact$1([payload.context || payload.name, shortSha(payload.sha || "") && `@ ${shortSha(payload.sha || "")}`]).join(" ")),
+		title: titleWithDetails(titleWithRef(`Status ${statusState(payload.state)}`, payload.branches?.[0]?.name), compact([payload.context || payload.name, shortSha(payload.sha || "") && `@ ${shortSha(payload.sha || "")}`]).join(" ")),
 		summary: statusSummary(payload),
 		headerTemplate: failed ? "red" : void 0
 	};
@@ -528,7 +491,7 @@ function pageBuildState(value) {
 function registryPackageName(payload) {
 	const registryPackage = payload.registry_package || {};
 	const version = registryPackage.package_version?.version || registryPackage.package_version?.name;
-	return compact$1([registryPackage.name, version && `@${version}`]).join("");
+	return compact([registryPackage.name, version && `@${version}`]).join("");
 }
 function issuesSummary(payload) {
 	const labels = (payload.issue?.labels || []).map((label) => label.name).filter(Boolean);
@@ -650,7 +613,7 @@ function humanizeKey(key) {
 	return String(key).replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 function titleWithDetails(title, details) {
-	return compact$1([title, details]).join(": ");
+	return compact([title, details]).join(": ");
 }
 function titleWithRef(title, ref) {
 	const value = shortRef(ref);
@@ -660,7 +623,7 @@ function titleFromRef(title, ref) {
 	const value = shortRef(ref);
 	return value ? `${title} from ${value}` : title;
 }
-function compact$1(values) {
+function compact(values) {
 	return values.filter(Boolean).map(String);
 }
 function isFailure(value) {
@@ -678,93 +641,30 @@ function shortRef(ref) {
 	return String(ref || "").replace(/^refs\/heads\//, "").replace(/^refs\/tags\//, "").replace(/^refs\/pull\//, "pull/");
 }
 // src/templates/default.ts
-const DEFAULT_OPTIONS = Object.freeze({
-	titlePrefix: "",
-	headerTemplate: "blue",
-	eventHeaderTemplates: {
-		push: "green",
-		delete: "red",
-		pull_request: "turquoise",
-		pull_request_target: "turquoise",
-		issues: "orange",
-		issue_comment: "blue",
-		release: "purple",
-		workflow_run: "indigo",
-		deployment_status: "green",
-		status: "green",
-		check_run: "green",
-		check_suite: "green"
-	},
-	labels: {
-		event: "Event",
-		action: "Action",
-		actor: "By",
-		ref: "Ref",
-		sha: "Commit",
-		workflow: "Workflow"
-	},
-	show: {
-		event: false,
-		action: false,
-		repository: true,
-		repositoryOwner: false,
-		actor: false,
-		ref: false,
-		sha: false,
-		workflow: false,
-		summary: true,
-		link: true
-	},
-	maxSummaryItems: 3,
-	buttonText: "View Detail"
-});
-const EVENTS_WITHOUT_DEFAULT_REF = /* @__PURE__ */ new Set([
-	"branch_protection_rule",
-	"discussion",
-	"discussion_comment",
-	"fork",
-	"gollum",
-	"image_version",
-	"issue_comment",
-	"issues",
-	"label",
-	"milestone",
-	"page_build",
-	"public",
-	"registry_package",
-	"release",
-	"repository_dispatch",
-	"schedule",
-	"watch",
-	"workflow_call"
-]);
-const EVENTS_WITHOUT_DEFAULT_ACTOR = /* @__PURE__ */ new Set(["schedule"]);
-function renderDefaultTemplate(event, overrides = {}) {
-	const options = deepMerge(DEFAULT_OPTIONS, overrides);
-	const repository = options.show.repositoryOwner ? event.repository : event.repository.slice(event.repository.lastIndexOf("/") + 1);
-	const fields = buildFields(event, options);
-	const elements = [];
-	if (fields.length) elements.push({
-		tag: "div",
-		fields: fields.map(({ label, value }) => ({
-			is_short: true,
-			text: {
-				tag: "lark_md",
-				content: `**${label}**: ${value}`
-			}
-		}))
-	});
-	if (options.show.summary && event.summary?.length) {
-		if (elements.length) elements.push({ tag: "hr" });
-		elements.push(...buildSummaryElements(event.summary, options));
-	}
-	if (options.show.link && event.primaryUrl) elements.push({
+const EVENT_HEADER_TEMPLATES = {
+	push: "green",
+	delete: "red",
+	pull_request: "turquoise",
+	pull_request_target: "turquoise",
+	issues: "orange",
+	issue_comment: "blue",
+	release: "purple",
+	workflow_run: "indigo",
+	deployment_status: "green",
+	status: "green",
+	check_run: "green",
+	check_suite: "green"
+};
+function renderTemplate(event, { showRepository = true, showRepositoryOwner = false } = {}) {
+	const repository = showRepositoryOwner ? event.repository : event.repository.slice(event.repository.lastIndexOf("/") + 1);
+	const elements = event.summary?.length ? buildSummaryElements(event.summary) : [];
+	if (event.primaryUrl) elements.push({
 		tag: "action",
 		actions: [{
 			tag: "button",
 			text: {
 				tag: "plain_text",
-				content: options.buttonText
+				content: "View Detail"
 			},
 			url: event.primaryUrl,
 			type: "primary"
@@ -775,36 +675,18 @@ function renderDefaultTemplate(event, overrides = {}) {
 		card: {
 			config: { wide_screen_mode: true },
 			header: {
-				template: event.headerTemplate || options.eventHeaderTemplates[event.name] || options.headerTemplate,
+				template: event.headerTemplate || EVENT_HEADER_TEMPLATES[event.name] || "blue",
 				title: {
 					tag: "plain_text",
-					content: compact([options.show.repository && repository && `[${repository}]`, compact([options.titlePrefix, event.title]).join(" · ")]).join(" ")
+					content: showRepository && repository ? `[${repository}] ${event.title}` : event.title
 				}
 			},
 			elements
 		}
 	};
 }
-function buildFields(event, options) {
-	return compact([
-		options.show.event && field(options.labels.event, event.name),
-		options.show.action && field(options.labels.action, event.action),
-		options.show.actor && !EVENTS_WITHOUT_DEFAULT_ACTOR.has(event.name) && field(options.labels.actor, formatLink(event.actor, event.actorUrl)),
-		options.show.ref && !titleAlreadyShowsRef(event) && !EVENTS_WITHOUT_DEFAULT_REF.has(event.name) && field(options.labels.ref, shortRef(event.ref)),
-		options.show.sha && field(options.labels.sha, formatLink(shortSha(event.sha), event.shaUrl)),
-		options.show.workflow && field(options.labels.workflow, event.workflow)
-	]);
-}
-function titleAlreadyShowsRef(event) {
-	return [
-		"push",
-		"create",
-		"delete",
-		"merge_group"
-	].includes(event.name);
-}
-function buildSummaryElements(summary, options) {
-	const items = summary.slice(0, options.maxSummaryItems);
+function buildSummaryElements(summary) {
+	const items = summary.slice(0, 3);
 	const hiddenCount = Math.max(0, summary.length - items.length);
 	const fieldItems = items.filter((item) => item.label && item.value);
 	if (fieldItems.length === items.length) return [{
@@ -848,12 +730,6 @@ function formatSummaryText(item) {
 	if (!item.author) return text;
 	return `${formatLink(`@${item.author}`, item.authorUrl)}: ${text}`;
 }
-function field(label, value) {
-	return value ? {
-		label,
-		value
-	} : null;
-}
 function formatLink(text, url) {
 	if (!text) return "";
 	if (!url) return escapeMarkdown(text);
@@ -864,16 +740,6 @@ function escapeMarkdown(value) {
 }
 function sanitizeMarkdown(value) {
 	return String(value || "").replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
-}
-function compact(values) {
-	return values.filter(Boolean);
-}
-// src/templates/index.ts
-const templates = /* @__PURE__ */ new Map([["default", renderDefaultTemplate]]);
-function renderTemplate(name, event, options = {}) {
-	const render = templates.get(name);
-	if (!render) throw new Error(`Unknown template: ${name}`);
-	return render(event, options);
 }
 // src/workflow-command.ts
 function addMask(value) {
@@ -894,8 +760,7 @@ async function main({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
 	addMask(inputs.secret);
 	const eventName = requireEnv(env, "GITHUB_EVENT_NAME");
 	const eventPath = requireEnv(env, "GITHUB_EVENT_PATH");
-	const event = buildGitHubEventMessage(eventName, JSON.parse(await readFile(eventPath, "utf8")), env);
-	const message = renderTemplate(inputs.template, event, inputs.templateOptions);
+	const message = renderTemplate(buildGitHubEventMessage(eventName, JSON.parse(await readFile(eventPath, "utf8")), env), inputs.repositoryDisplay);
 	await sendFeishuWebhook(inputs.webhook, message, {
 		secret: inputs.secret,
 		fetchImpl

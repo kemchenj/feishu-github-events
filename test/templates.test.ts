@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ACTION_EVENTS } from "../src/action-events.ts";
-import { deepMerge } from "../src/template-options.ts";
 import { buildGitHubEventMessage } from "../src/github-event.ts";
-import { renderTemplate } from "../src/templates/index.ts";
+import { renderTemplate } from "../src/templates/default.ts";
 import { createMockPayload, listFixtureCases } from "../scripts/mock-payloads.ts";
 
 const EVENT_SPECIFIC_KEYS = {
@@ -42,18 +41,10 @@ const EVENT_SPECIFIC_KEYS = {
   workflow_run: ["workflow", "workflow_run"]
 };
 
-test("deep merges template options without mutating base", () => {
-  const base = { show: { sha: true, actor: true }, items: [1] };
-  const merged = deepMerge(base, { show: { sha: false }, items: [2] });
-
-  assert.deepEqual(merged, { show: { sha: false, actor: true }, items: [2] });
-  assert.deepEqual(base, { show: { sha: true, actor: true }, items: [1] });
-});
-
 test("renders default template for every supported action event", () => {
   for (const eventName of ACTION_EVENTS) {
     const event = buildGitHubEventMessage(eventName, createMockPayload(eventName));
-    const message = renderTemplate("default", event);
+    const message = renderTemplate(event);
 
     assert.equal(message.msg_type, "interactive", eventName);
     assert.ok(message.card.header.title.content, eventName);
@@ -64,7 +55,7 @@ test("renders default template for every supported action event", () => {
 test("renders every fixture case as an interactive card", () => {
   for (const fixture of listFixtureCases()) {
     const event = buildGitHubEventMessage(fixture.event, createMockPayload(fixture.event, fixture.case));
-    const message = renderTemplate("default", event);
+    const message = renderTemplate(event);
 
     assert.equal(message.msg_type, "interactive", `${fixture.event}/${fixture.case}`);
     assert.ok(message.card.header.title.content, `${fixture.event}/${fixture.case}`);
@@ -89,23 +80,9 @@ test("provides rich mock payloads for every supported action event", () => {
   }
 });
 
-test("applies template option tweaks", () => {
-  const event = buildGitHubEventMessage("push", createMockPayload("push"));
-  const message = renderTemplate("default", event, {
-    titlePrefix: "CI",
-    show: {
-      sha: false
-    }
-  });
-  const content = JSON.stringify(message);
-
-  assert.match(message.card.header.title.content, /^\[hello-world\] CI · /);
-  assert.doesNotMatch(content, /Commit/);
-});
-
 test("omits repeated metadata from default body", () => {
   const event = buildGitHubEventMessage("push", createMockPayload("push"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const body = JSON.stringify(message.card.elements);
 
   assert.doesNotMatch(body, /\*\*Event\*\*/);
@@ -115,7 +92,7 @@ test("omits repeated metadata from default body", () => {
 
 test("renders summary without default context fields", () => {
   const event = buildGitHubEventMessage("push", createMockPayload("push"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const [summary] = message.card.elements as any[];
   const body = JSON.stringify(message.card.elements);
 
@@ -132,7 +109,7 @@ test("renders single comment summaries without list markers", () => {
     "pull_request_review_comment",
     createMockPayload("pull_request_review_comment")
   );
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const summary = message.card.elements.find((element) => element.tag === "div" && element.text?.content) as any;
 
   assert.ok(summary.text.content.includes("[@octocat-reviewer](https://github.com/octocat-reviewer): Can we include the workflow name"));
@@ -144,7 +121,7 @@ test("preserves markdown in comment summaries without links", () => {
   const payload = createMockPayload("pull_request_review_comment");
   payload.comment.body = "**Please check**\n- See [the docs](https://example.com/docs)";
   const event = buildGitHubEventMessage("pull_request_review_comment", payload);
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const summary = message.card.elements.find((element) => element.tag === "div" && element.text?.content) as any;
 
   assert.equal(summary.text.tag, "lark_md");
@@ -156,7 +133,7 @@ test("preserves markdown in comment summaries without links", () => {
 
 test("renders single key-value summaries without list markers", () => {
   const event = buildGitHubEventMessage("issues", createMockPayload("issues"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const summary = message.card.elements.find((element) => element.tag === "div" && element.text?.content) as any;
 
   assert.match(summary.text.content, /^Labels: /);
@@ -165,7 +142,7 @@ test("renders single key-value summaries without list markers", () => {
 
 test("renders workflow call inputs as a yaml-like summary block", () => {
   const event = buildGitHubEventMessage("workflow_call", createMockPayload("workflow_call"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const summary = message.card.elements.find(
     (element) => element.tag === "div" && element.text?.content?.includes("**Inputs:**")
   ) as any;
@@ -181,7 +158,7 @@ test("renders workflow call inputs as a yaml-like summary block", () => {
 
 test("omits manual workflow inputs by default", () => {
   const event = buildGitHubEventMessage("workflow_dispatch", createMockPayload("workflow_dispatch"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const body = JSON.stringify(message.card.elements);
 
   assert.doesNotMatch(body, /Inputs/);
@@ -190,7 +167,7 @@ test("omits manual workflow inputs by default", () => {
 
 test("omits repository dispatch payload by default", () => {
   const event = buildGitHubEventMessage("repository_dispatch", createMockPayload("repository_dispatch"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const body = JSON.stringify(message.card.elements);
 
   assert.doesNotMatch(body, /Payload/);
@@ -199,7 +176,7 @@ test("omits repository dispatch payload by default", () => {
 
 test("omits default context fields", () => {
   const event = buildGitHubEventMessage("workflow_dispatch", createMockPayload("workflow_dispatch"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const body = JSON.stringify(message.card.elements);
 
   assert.doesNotMatch(body, /\*\*Repository\*\*/);
@@ -210,7 +187,7 @@ test("omits default context fields", () => {
 
 test("hides default actor and ref fields for repository-level events", () => {
   const event = buildGitHubEventMessage("issues", createMockPayload("issues"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   const body = JSON.stringify(message.card.elements);
 
   assert.doesNotMatch(body, /\*\*By\*\*/);
@@ -219,14 +196,14 @@ test("hides default actor and ref fields for repository-level events", () => {
 
 test("renders branch deletion with a red header", () => {
   const event = buildGitHubEventMessage("delete", createMockPayload("delete"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
 
   assert.equal(message.card.header.template, "red");
 });
 
 test("shows the repository name in the title by default", () => {
   const event = buildGitHubEventMessage("push", createMockPayload("push"));
-  const message = renderTemplate("default", event);
+  const message = renderTemplate(event);
   assert.equal(message.card.header.title.content, `[hello-world] ${event.title}`);
   assert.doesNotMatch(JSON.stringify(message.card.elements), /\*\*Repository\*\*/);
 });
@@ -234,7 +211,7 @@ test("shows the repository name in the title by default", () => {
 test("uses one consistent button label by default", () => {
   for (const eventName of ACTION_EVENTS) {
     const event = buildGitHubEventMessage(eventName, createMockPayload(eventName));
-    const message = renderTemplate("default", event);
+    const message = renderTemplate(event);
     const action = message.card.elements.find((element) => element.tag === "action") as any;
 
     if (action) {
@@ -242,10 +219,4 @@ test("uses one consistent button label by default", () => {
       assert.equal(action.actions[0].type, "primary", eventName);
     }
   }
-});
-
-test("rejects unknown template", () => {
-  const event = buildGitHubEventMessage("push", createMockPayload("push"));
-
-  assert.throws(() => renderTemplate("missing", event), /Unknown template/);
 });
