@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createHmac } from "node:crypto";
-//#region src/template-options.ts
+// src/template-options.ts
 function isPlainObject(value) {
 	return Object.prototype.toString.call(value) === "[object Object]";
 }
@@ -30,15 +30,18 @@ function clone(value) {
 	if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
 	return value;
 }
-//#endregion
-//#region src/config.ts
+// src/config.ts
 function getActionInputs(env = process.env) {
 	const webhook = getInput(env, "webhook", { required: true });
 	const secret = getInput(env, "secret");
 	const template = getInput(env, "template") || "default";
 	let templateOptions = parseJsonObject(getInput(env, "template-options") || "{}", "template-options");
 	const showRepository = getOptionalBooleanInput(env, "show-repository");
-	if (showRepository != null) templateOptions = deepMerge(templateOptions, { show: { repository: showRepository } });
+	const showRepositoryOwner = getOptionalBooleanInput(env, "show-repository-owner");
+	if (showRepository != null || showRepositoryOwner != null) templateOptions = deepMerge(templateOptions, { show: {
+		...showRepository != null && { repository: showRepository },
+		...showRepositoryOwner != null && { repositoryOwner: showRepositoryOwner }
+	} });
 	return {
 		webhook,
 		secret,
@@ -73,8 +76,7 @@ function inputEnvNames(name) {
 	const underscore = canonical.replace(/-/g, "_");
 	return canonical === underscore ? [canonical] : [canonical, underscore];
 }
-//#endregion
-//#region src/feishu.ts
+// src/feishu.ts
 function createSignature(timestamp, secret) {
 	const stringToSign = `${timestamp}\n${secret}`;
 	return createHmac("sha256", stringToSign).update("").digest("base64");
@@ -122,8 +124,7 @@ function parseMaybeJson(text) {
 function nowSeconds() {
 	return Math.floor(Date.now() / 1e3);
 }
-//#endregion
-//#region src/action-events.ts
+// src/action-events.ts
 const ACTION_EVENTS = [
 	"branch_protection_rule",
 	"check_run",
@@ -162,8 +163,7 @@ const ACTION_EVENTS = [
 function isActionEventName(value) {
 	return ACTION_EVENTS.includes(value);
 }
-//#endregion
-//#region src/github-event.ts
+// src/github-event.ts
 const defaultHandlers = {
 	branch_protection_rule: buildBranchProtectionRuleEvent,
 	check_run: buildCheckRunEvent,
@@ -202,8 +202,7 @@ const defaultHandlers = {
 function buildGitHubEventMessage(eventName, payload = {}, env = process.env) {
 	if (!isActionEventName(eventName)) throw new Error(`Unsupported GitHub event: ${eventName}`);
 	const base = buildBaseMessage(eventName, payload, env);
-	const handler = defaultHandlers[eventName];
-	const patch = handler(payload, {
+	const patch = (0, defaultHandlers[eventName])(payload, {
 		env,
 		base
 	});
@@ -678,8 +677,7 @@ function shortSha(sha) {
 function shortRef(ref) {
 	return String(ref || "").replace(/^refs\/heads\//, "").replace(/^refs\/tags\//, "").replace(/^refs\/pull\//, "pull/");
 }
-//#endregion
-//#region src/templates/default.ts
+// src/templates/default.ts
 const DEFAULT_OPTIONS = Object.freeze({
 	titlePrefix: "",
 	headerTemplate: "blue",
@@ -700,7 +698,6 @@ const DEFAULT_OPTIONS = Object.freeze({
 	labels: {
 		event: "Event",
 		action: "Action",
-		repository: "Repository",
 		actor: "By",
 		ref: "Ref",
 		sha: "Commit",
@@ -709,7 +706,8 @@ const DEFAULT_OPTIONS = Object.freeze({
 	show: {
 		event: false,
 		action: false,
-		repository: false,
+		repository: true,
+		repositoryOwner: false,
 		actor: false,
 		ref: false,
 		sha: false,
@@ -743,6 +741,7 @@ const EVENTS_WITHOUT_DEFAULT_REF = /* @__PURE__ */ new Set([
 const EVENTS_WITHOUT_DEFAULT_ACTOR = /* @__PURE__ */ new Set(["schedule"]);
 function renderDefaultTemplate(event, overrides = {}) {
 	const options = deepMerge(DEFAULT_OPTIONS, overrides);
+	const repository = options.show.repositoryOwner ? event.repository : event.repository.slice(event.repository.lastIndexOf("/") + 1);
 	const fields = buildFields(event, options);
 	const elements = [];
 	if (fields.length) elements.push({
@@ -779,7 +778,7 @@ function renderDefaultTemplate(event, overrides = {}) {
 				template: event.headerTemplate || options.eventHeaderTemplates[event.name] || options.headerTemplate,
 				title: {
 					tag: "plain_text",
-					content: compact([options.titlePrefix, event.title]).join(" · ")
+					content: compact([options.show.repository && repository && `[${repository}]`, compact([options.titlePrefix, event.title]).join(" · ")]).join(" ")
 				}
 			},
 			elements
@@ -790,7 +789,6 @@ function buildFields(event, options) {
 	return compact([
 		options.show.event && field(options.labels.event, event.name),
 		options.show.action && field(options.labels.action, event.action),
-		options.show.repository && field(options.labels.repository, formatLink(event.repository, event.repositoryUrl)),
 		options.show.actor && !EVENTS_WITHOUT_DEFAULT_ACTOR.has(event.name) && field(options.labels.actor, formatLink(event.actor, event.actorUrl)),
 		options.show.ref && !titleAlreadyShowsRef(event) && !EVENTS_WITHOUT_DEFAULT_REF.has(event.name) && field(options.labels.ref, shortRef(event.ref)),
 		options.show.sha && field(options.labels.sha, formatLink(shortSha(event.sha), event.shaUrl)),
@@ -809,16 +807,13 @@ function buildSummaryElements(summary, options) {
 	const items = summary.slice(0, options.maxSummaryItems);
 	const hiddenCount = Math.max(0, summary.length - items.length);
 	const fieldItems = items.filter((item) => item.label && item.value);
-	if (fieldItems.length === items.length) {
-		const group = fieldItems.find((item) => item.group)?.group;
-		return [{
-			tag: "div",
-			text: {
-				tag: "lark_md",
-				content: formatKeyValueBlock(fieldItems, group, hiddenCount)
-			}
-		}];
-	}
+	if (fieldItems.length === items.length) return [{
+		tag: "div",
+		text: {
+			tag: "lark_md",
+			content: formatKeyValueBlock(fieldItems, fieldItems.find((item) => item.group)?.group, hiddenCount)
+		}
+	}];
 	if (items.length === 1 && hiddenCount === 0) {
 		const [item] = items;
 		return [{
@@ -873,16 +868,14 @@ function sanitizeMarkdown(value) {
 function compact(values) {
 	return values.filter(Boolean);
 }
-//#endregion
-//#region src/templates/index.ts
+// src/templates/index.ts
 const templates = /* @__PURE__ */ new Map([["default", renderDefaultTemplate]]);
 function renderTemplate(name, event, options = {}) {
 	const render = templates.get(name);
 	if (!render) throw new Error(`Unknown template: ${name}`);
 	return render(event, options);
 }
-//#endregion
-//#region src/workflow-command.ts
+// src/workflow-command.ts
 function addMask(value) {
 	if (value) console.log(`::add-mask::${escapeData(value)}`);
 }
@@ -894,8 +887,7 @@ function setFailed(error) {
 function escapeData(value) {
 	return String(value).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 }
-//#endregion
-//#region src/index.ts
+// src/index.ts
 async function main({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
 	const inputs = getActionInputs(env);
 	addMask(inputs.webhook);
@@ -915,5 +907,4 @@ function requireEnv(env, name) {
 	return env[name];
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(setFailed);
-//#endregion
 export { main };

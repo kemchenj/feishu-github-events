@@ -16,11 +16,13 @@ export function getActionInputs(env: NodeJS.ProcessEnv = process.env): ActionInp
     "template-options"
   );
   const showRepository = getOptionalBooleanInput(env, "show-repository");
+  const showRepositoryOwner = getOptionalBooleanInput(env, "show-repository-owner");
 
-  if (showRepository != null) {
+  if (showRepository != null || showRepositoryOwner != null) {
     templateOptions = deepMerge(templateOptions, {
       show: {
-        repository: showRepository
+        ...(showRepository != null && { repository: showRepository }),
+        ...(showRepositoryOwner != null && { repositoryOwner: showRepositoryOwner })
       }
     }) as Record<string, unknown>;
   }

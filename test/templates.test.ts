@@ -99,7 +99,7 @@ test("applies template option tweaks", () => {
   });
   const content = JSON.stringify(message);
 
-  assert.match(message.card.header.title.content, /^CI · /);
+  assert.match(message.card.header.title.content, /^\[hello-world\] CI · /);
   assert.doesNotMatch(content, /Commit/);
 });
 
@@ -224,17 +224,11 @@ test("renders branch deletion with a red header", () => {
   assert.equal(message.card.header.template, "red");
 });
 
-test("can show repository when enabled", () => {
+test("shows the repository name in the title by default", () => {
   const event = buildGitHubEventMessage("push", createMockPayload("push"));
-  const message = renderTemplate("default", event, {
-    show: {
-      repository: true
-    }
-  });
-  const context = JSON.stringify(message.card.elements[0]);
-
-  assert.match(context, /\*\*Repository\*\*/);
-  assert.match(context, /octocat\/hello-world/);
+  const message = renderTemplate("default", event);
+  assert.equal(message.card.header.title.content, `[hello-world] ${event.title}`);
+  assert.doesNotMatch(JSON.stringify(message.card.elements), /\*\*Repository\*\*/);
 });
 
 test("uses one consistent button label by default", () => {

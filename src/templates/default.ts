@@ -23,7 +23,6 @@ const DEFAULT_OPTIONS = Object.freeze({
   labels: {
     event: "Event",
     action: "Action",
-    repository: "Repository",
     actor: "By",
     ref: "Ref",
     sha: "Commit",
@@ -32,7 +31,8 @@ const DEFAULT_OPTIONS = Object.freeze({
   show: {
     event: false,
     action: false,
-    repository: false,
+    repository: true,
+    repositoryOwner: false,
     actor: false,
     ref: false,
     sha: false,
@@ -78,6 +78,9 @@ export function renderDefaultTemplate(
   overrides: Record<string, unknown> = {}
 ): LarkMessage {
   const options = deepMerge(DEFAULT_OPTIONS, overrides) as TemplateOptions;
+  const repository = options.show.repositoryOwner
+    ? event.repository
+    : event.repository.slice(event.repository.lastIndexOf("/") + 1);
   const fields = buildFields(event, options);
   const elements: LarkCardElement[] = [];
 
@@ -129,7 +132,10 @@ export function renderDefaultTemplate(
         template: event.headerTemplate || options.eventHeaderTemplates[event.name] || options.headerTemplate,
         title: {
           tag: "plain_text",
-          content: compact([options.titlePrefix, event.title]).join(" · ")
+          content: compact([
+            options.show.repository && repository && `[${repository}]`,
+            compact([options.titlePrefix, event.title]).join(" · ")
+          ]).join(" ")
         }
       },
       elements
@@ -141,8 +147,6 @@ function buildFields(event: GitHubEventMessage, options: TemplateOptions): Array
   return compact([
     options.show.event && field(options.labels.event, event.name),
     options.show.action && field(options.labels.action, event.action),
-    options.show.repository &&
-      field(options.labels.repository, formatLink(event.repository, event.repositoryUrl)),
     options.show.actor &&
       !EVENTS_WITHOUT_DEFAULT_ACTOR.has(event.name) &&
       field(options.labels.actor, formatLink(event.actor, event.actorUrl)),

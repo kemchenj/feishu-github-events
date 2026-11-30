@@ -69,7 +69,8 @@ function getMockInputs(env: NodeJS.ProcessEnv) {
     "INPUT_SECRET": env.FEISHU_SECRET || "",
     "INPUT_TEMPLATE": env.TEMPLATE || "default",
     "INPUT_TEMPLATE-OPTIONS": env.TEMPLATE_OPTIONS || "{}",
-    "INPUT_SHOW-REPOSITORY": env.SHOW_REPOSITORY || ""
+    "INPUT_SHOW-REPOSITORY": env.SHOW_REPOSITORY || "",
+    "INPUT_SHOW-REPOSITORY-OWNER": env.SHOW_REPOSITORY_OWNER || ""
   });
 
   return {

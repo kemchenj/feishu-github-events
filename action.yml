@@ -19,9 +19,11 @@ inputs:
     required: false
     default: "{}"
   show-repository:
-    description: Whether to show owner/repo in the card body.
+    description: Prefix the card title with the repository name (on by default).
     required: false
-    default: "false"
+  show-repository-owner:
+    description: Include the repository owner when show-repository is enabled (off by default).
+    required: false
 runs:
   using: node24
   main: dist/index.js

@@ -39,13 +39,14 @@ For a full workflow that listens to every supported event, see this repository's
 | `secret` | no | | Feishu group bot signature secret |
 | `template` | no | `default` | Message template name |
 | `template-options` | no | `{}` | JSON options deep-merged into the selected template defaults |
-| `show-repository` | no | `false` | Show `owner/repo` in the card body |
+| `show-repository` | no | `true` | Prefix the card title with the repository name |
+| `show-repository-owner` | no | `false` | Use `owner/repo` instead of just `repo` when `show-repository` is enabled |
 
 ## Template Options
 
 The built-in `default` template renders a compact Feishu `interactive` card. It keeps detail in the GitHub link instead of repeating context in the body: titles carry the key event signal, comment and review bodies keep Markdown formatting, GitHub usernames link to profiles, and every card uses a single `View Detail` button.
 
-Titles have no prefix by default. Use `template-options` to tweak title prefix, header colors, visible fields, and button text.
+Titles include the repository name in brackets by default, as in `[hello-world] Push to main: 2 commits`. Set `show-repository: "false"` to hide it, or enable `show-repository-owner` to show `[octocat/hello-world]` instead. Use `template-options` to tweak title prefix, header colors, visible fields, and button text.
 
 ```yaml
 - uses: owner/feishu-github-events@v1
@@ -60,7 +61,6 @@ Titles have no prefix by default. Use `template-options` to tweak title prefix, 
           "issues": "orange"
         },
         "show": {
-          "repository": true,
           "sha": false
         },
         "buttonText": "View Detail"
@@ -95,7 +95,8 @@ Optional environment variables:
 | `FEISHU_SECRET` | | Feishu bot signature secret |
 | `TEMPLATE` | `default` | Template used by local mock sends |
 | `TEMPLATE_OPTIONS` | `{}` | Template JSON options used by local mock sends |
-| `SHOW_REPOSITORY` | | Set to `true` to show `owner/repo` in local mock cards |
+| `SHOW_REPOSITORY` | `true` | Set to `false` to hide the repository name in local mock card titles |
+| `SHOW_REPOSITORY_OWNER` | | Set to `true` to include the owner when `SHOW_REPOSITORY` is enabled |
 | `MOCK_DELAY_MS` | `300` | Delay between mock messages |
 
 Pure logic tests do not access the network:
